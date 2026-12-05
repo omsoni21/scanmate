@@ -173,13 +173,13 @@ class CameraScannerViewModel @Inject constructor(
             )
         }
 
-        val isEdgeReady = quad != null && newStableCount >= 4
-        val isTextReady = _uiState.value.hasTextDetected && stableTextCount >= 4
+        val isEdgeReady = quad != null && (newStableCount >= 2 || result.confidence >= 0.70f)
+        val isTextReady = _uiState.value.hasTextDetected && stableTextCount >= 2
 
         if (autoCaptureEnabled.value &&
             (isEdgeReady || isTextReady) &&
             !_uiState.value.isCapturing &&
-            now - lastAutoTriggerMillis > 2500L
+            now - lastAutoTriggerMillis > 1200L
         ) {
             lastAutoTriggerMillis = now
             onShouldAutoCapture()

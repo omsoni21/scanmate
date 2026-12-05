@@ -22,7 +22,7 @@ data class PdfMetadataInfo(
     val pageCount: Int,
     val pageWidthPt: Int,
     val pageHeightPt: Int,
-    val isEncrypted: Boolean = false
+    val isEncrypted: Boolean = false,
 )
 
 sealed interface PdfInspectOutcome {
@@ -127,13 +127,12 @@ class PdfRendererHelper @Inject constructor() {
             val file = File(pdfPath)
             if (!file.exists()) return@withLock null
 
-            // Attempt native PdfRenderer directly (supports LoadParams with password on API 35+)
-            if (password == null || Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM) {
-                val direct = renderWithPlatformRenderer(file, pageIndex, targetWidthPx, password)
-                if (direct != null) return@withLock direct
+            // 1. Try native platform PdfRenderer
+            if (password == null || (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM)) {
+                renderWithPlatformRenderer(file, pageIndex, targetWidthPx, password)?.let { return@withLock it }
             }
 
-            // Fallback for API 24..34 encrypted PDFs (or if platform LoadParams didn't accept scheme)
+            // 2. Try native platform PdfRenderer with temp unlocked file (for API 24..34 encrypted PDFs)
             if (password != null) {
                 val tempUnlocked = File.createTempFile("sm_unlock_", ".pdf")
                 try {
@@ -141,17 +140,40 @@ class PdfRendererHelper @Inject constructor() {
                         doc.isAllSecurityToBeRemoved = true
                         doc.save(tempUnlocked)
                     }
-                    return@withLock renderWithPlatformRenderer(tempUnlocked, pageIndex, targetWidthPx, null)
+                    renderWithPlatformRenderer(tempUnlocked, pageIndex, targetWidthPx, null)?.let { return@withLock it }
                 } catch (_: Throwable) {
-                    return@withLock null
+                    // Ignore and fall through to PDFBox rendering
                 } finally {
                     tempUnlocked.delete()
                 }
             }
 
-            null
+            // 3. Fallback to PDFBox rendering engine if platform PdfRenderer fails or is unsupported
+            renderWithPdfBox(file, pageIndex, targetWidthPx, password)
         }
     }
+
+    private fun renderWithPdfBox(
+        file: File,
+        pageIndex: Int,
+        targetWidthPx: Int,
+        password: String?
+    ): Bitmap? = runCatching {
+        val doc = if (password != null) {
+            PDDocument.load(file, password)
+        } else {
+            PDDocument.load(file)
+        }
+        doc.use { pdDoc ->
+            if (pageIndex !in 0 until pdDoc.numberOfPages) return@runCatching null
+            val page = pdDoc.getPage(pageIndex)
+            val box = page.mediaBox
+            val pageWidth = max(1f, box.width)
+            val scale = targetWidthPx.toFloat() / pageWidth
+            val pdfRenderer = com.tom_roush.pdfbox.rendering.PDFRenderer(pdDoc)
+            pdfRenderer.renderImage(pageIndex, scale)
+        }
+    }.getOrNull()
 
     private fun renderWithPlatformRenderer(
         file: File,

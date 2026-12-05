@@ -80,9 +80,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
@@ -94,7 +91,6 @@ import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.ui.theme.ElectricBlue
 import com.example.ui.theme.TealAccentBright
 import kotlinx.coroutines.delay
 import java.util.concurrent.Executors
@@ -269,9 +265,9 @@ fun CameraScannerScreen(
             ContextCompat.getMainExecutor(context),
             object : ImageCapture.OnImageSavedCallback {
                 override fun onImageSaved(outputFileResults: ImageCapture.OutputFileResults) {
-                    viewModel.onPhotoCaptured(outFile) { pageId ->
+                    viewModel.onPhotoCaptured(outFile) { _ ->
                         if (!appendToCurrentSession && state.capturedPageCount == 0) {
-                            onOpenCropPage(pageId)
+                            onOpenSessionReview()
                         }
                     }
                 }
@@ -451,7 +447,7 @@ fun CameraScannerScreen(
             modifier = Modifier.fillMaxSize()
         )
 
-        // Overlay: Grid + Live Document Edge Polygon + Focus Ring
+        // Overlay: Grid + Focus Ring (Edge lines hidden for clean auto-detect UI)
         Canvas(modifier = Modifier.fillMaxSize()) {
             if (gridEnabled) {
                 val thirdW = size.width / 3f
@@ -461,31 +457,6 @@ fun CameraScannerScreen(
                 drawLine(gridColor, Offset(thirdW * 2f, 0f), Offset(thirdW * 2f, size.height), strokeWidth = 1.5f)
                 drawLine(gridColor, Offset(0f, thirdH), Offset(size.width, thirdH), strokeWidth = 1.5f)
                 drawLine(gridColor, Offset(0f, thirdH * 2f), Offset(size.width, thirdH * 2f), strokeWidth = 1.5f)
-            }
-
-            state.detectedQuad?.let { quad ->
-                val tl = Offset(quad.topLeft.x * size.width, quad.topLeft.y * size.height)
-                val tr = Offset(quad.topRight.x * size.width, quad.topRight.y * size.height)
-                val br = Offset(quad.bottomRight.x * size.width, quad.bottomRight.y * size.height)
-                val bl = Offset(quad.bottomLeft.x * size.width, quad.bottomLeft.y * size.height)
-
-                val path = Path().apply {
-                    moveTo(tl.x, tl.y)
-                    lineTo(tr.x, tr.y)
-                    lineTo(br.x, br.y)
-                    lineTo(bl.x, bl.y)
-                    close()
-                }
-                drawPath(path = path, color = TealAccentBright.copy(alpha = 0.14f))
-                drawPath(
-                    path = path,
-                    color = TealAccentBright,
-                    style = Stroke(width = 6f, cap = StrokeCap.Round, join = StrokeJoin.Round)
-                )
-                listOf(tl, tr, br, bl).forEach { pt ->
-                    drawCircle(color = ElectricBlue, radius = 12f, center = pt)
-                    drawCircle(color = Color.White, radius = 7f, center = pt)
-                }
             }
 
             focusTapOffset?.let { center ->
@@ -584,15 +555,15 @@ fun CameraScannerScreen(
                     if (state.hasTextDetected && state.detectedTextSnippet != null) {
                         "Text: \"${state.detectedTextSnippet}\" • Auto-Capturing..."
                     } else {
-                        "Document detected • Hold steady for auto-capture"
+                        "Document detected • Auto-Capturing..."
                     }
                 }
-                autoCapture -> "Auto-Capture ON • Align document or text"
+                autoCapture -> "Auto-Capture ON • Align document"
                 state.hasTextDetected && state.detectedTextSnippet != null -> {
-                    "Text Detected: \"${state.detectedTextSnippet}\""
+                    "Text: \"${state.detectedTextSnippet}\" • Tap shutter to scan"
                 }
-                state.detectedQuad != null -> "Edges detected • Tap shutter to scan"
-                else -> "Align document & text • High clarity active"
+                state.detectedQuad != null -> "Document detected • Tap shutter to scan"
+                else -> "Align document • Tap shutter to scan"
             }
             Surface(
                 shape = CircleShape,

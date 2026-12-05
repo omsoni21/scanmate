@@ -97,10 +97,10 @@ class ActiveScanSessionHolder @Inject constructor(
         val bitmap = fileStorage.loadBitmap(originalFile.absolutePath, powerProfile.maxCaptureInputDimensionPx)
         val detection = if (bitmap != null) {
             if (preDetectedQuad != null) {
-                val res = DocumentEdgeDetector.detectFromBitmap(bitmap)
+                val res = DocumentEdgeDetector.detectWithMlKit(bitmap)
                 if (res.isAutoDetected) res else res.copy(quad = preDetectedQuad)
             } else {
-                DocumentEdgeDetector.detectFromBitmap(bitmap)
+                DocumentEdgeDetector.detectWithMlKit(bitmap)
             }
         } else null
 

@@ -4,6 +4,13 @@ import android.graphics.Bitmap
 import androidx.camera.core.ImageProxy
 import com.example.domain.model.NormalizedPoint
 import com.example.domain.model.QuadPoints
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import kotlin.coroutines.resume
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -16,11 +23,111 @@ data class EdgeDetectionResult(
 )
 
 /**
- * Fast, pure-Kotlin offline document boundary detector.
- * Computes Sobel edge gradients on a downscaled luminance grid and locates the dominant
- * outer document quadrilateral. Gracefully falls back to a safe inset rectangle if contrast is low.
+ * Fast, pure-Kotlin offline document boundary detector enhanced with ML Kit Text Recognition.
+ * Computes Sobel edge gradients on a downscaled luminance grid and leverages ML Kit Text Recognition
+ * bounding boxes to automatically locate document quadrilaterals and PDF page borders cleanly.
  */
 object DocumentEdgeDetector {
+
+    private val textRecognizer by lazy {
+        TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+    }
+
+    /**
+     * Auto-detects document and PDF corners using ML Kit Text Recognition bounding boxes
+     * combined with Sobel gradient edge detection. Safe, fast, and 100% offline.
+     */
+    suspend fun detectWithMlKit(bitmap: Bitmap): EdgeDetectionResult = withContext(Dispatchers.Default) {
+        val sobelResult = detectFromBitmap(bitmap)
+        if (sobelResult.isAutoDetected && sobelResult.confidence >= 0.70f) {
+            return@withContext sobelResult
+        }
+
+        val mlKitResult = runCatching {
+            val inputImage = InputImage.fromBitmap(bitmap, 0)
+            suspendCancellableCoroutine<EdgeDetectionResult?> { continuation ->
+                textRecognizer.process(inputImage)
+                    .addOnSuccessListener { visionText ->
+                        val blocks = visionText.textBlocks
+                        if (blocks.isEmpty()) {
+                            continuation.resume(null)
+                            return@addOnSuccessListener
+                        }
+
+                        var minX = 1.0f
+                        var minY = 1.0f
+                        var maxX = 0.0f
+                        var maxY = 0.0f
+
+                        val bmpW = bitmap.width.toFloat()
+                        val bmpH = bitmap.height.toFloat()
+                        var validBlockCount = 0
+
+                        for (block in blocks) {
+                            val box = block.boundingBox ?: continue
+                            val nx1 = (box.left / bmpW).coerceIn(0f, 1f)
+                            val ny1 = (box.top / bmpH).coerceIn(0f, 1f)
+                            val nx2 = (box.right / bmpW).coerceIn(0f, 1f)
+                            val ny2 = (box.bottom / bmpH).coerceIn(0f, 1f)
+
+                            if (nx1 < minX) minX = nx1
+                            if (ny1 < minY) minY = ny1
+                            if (nx2 > maxX) maxX = nx2
+                            if (ny2 > maxY) maxY = ny2
+                            validBlockCount++
+                        }
+
+                        if (validBlockCount == 0 || maxX <= minX || maxY <= minY) {
+                            continuation.resume(null)
+                            return@addOnSuccessListener
+                        }
+
+                        // Add padding margin around text bounding envelope to comfortably cover page borders
+                        val marginX = max(0.04f, (maxX - minX) * 0.08f)
+                        val marginY = max(0.04f, (maxY - minY) * 0.08f)
+
+                        val quad = QuadPoints(
+                            topLeft = NormalizedPoint((minX - marginX).coerceIn(0.02f, 0.48f), (minY - marginY).coerceIn(0.02f, 0.48f)),
+                            topRight = NormalizedPoint((maxX + marginX).coerceIn(0.52f, 0.98f), (minY - marginY).coerceIn(0.02f, 0.48f)),
+                            bottomRight = NormalizedPoint((maxX + marginX).coerceIn(0.52f, 0.98f), (maxY + marginY).coerceIn(0.52f, 0.98f)),
+                            bottomLeft = NormalizedPoint((minX - marginX).coerceIn(0.02f, 0.48f), (maxY + marginY).coerceIn(0.52f, 0.98f))
+                        )
+                        continuation.resume(EdgeDetectionResult(quad, 0.88f, true))
+                    }
+                    .addOnFailureListener {
+                        continuation.resume(null)
+                    }
+            }
+        }.getOrNull()
+
+        if (mlKitResult != null) {
+            if (sobelResult.isAutoDetected) {
+                val fusedQuad = QuadPoints(
+                    topLeft = NormalizedPoint(
+                        min(sobelResult.quad.topLeft.x, mlKitResult.quad.topLeft.x),
+                        min(sobelResult.quad.topLeft.y, mlKitResult.quad.topLeft.y)
+                    ),
+                    topRight = NormalizedPoint(
+                        max(sobelResult.quad.topRight.x, mlKitResult.quad.topRight.x),
+                        min(sobelResult.quad.topRight.y, mlKitResult.quad.topRight.y)
+                    ),
+                    bottomRight = NormalizedPoint(
+                        max(sobelResult.quad.bottomRight.x, mlKitResult.quad.bottomRight.x),
+                        max(sobelResult.quad.bottomRight.y, mlKitResult.quad.bottomRight.y)
+                    ),
+                    bottomLeft = NormalizedPoint(
+                        min(sobelResult.quad.bottomLeft.x, mlKitResult.quad.bottomLeft.x),
+                        max(sobelResult.quad.bottomLeft.y, mlKitResult.quad.bottomLeft.y)
+                    )
+                )
+                EdgeDetectionResult(fusedQuad, max(sobelResult.confidence, mlKitResult.confidence), true)
+            } else {
+                mlKitResult
+            }
+        } else {
+            sobelResult
+        }
+    }
 
     fun detectFromBitmap(bitmap: Bitmap): EdgeDetectionResult {
         return runCatching {
@@ -110,7 +217,7 @@ object DocumentEdgeDetector {
         val meanGrad = (gradSum / max(1, (w - 4) * (h - 4))).toInt()
         val threshold = max(40, (meanGrad * 1.3f).toInt())
         if (maxGrad < threshold) {
-            return EdgeDetectionResult(QuadPoints.DEFAULT_INSET, 0f, false)
+            return fallbackContrastBoundingBox(luma, w, h)
         }
 
         // Find strong edge points in each quadrant by projecting inward from frame borders
@@ -156,7 +263,7 @@ object DocumentEdgeDetector {
         }
 
         if (tlCandidates.isEmpty() || trCandidates.isEmpty() || brCandidates.isEmpty() || blCandidates.isEmpty()) {
-            return EdgeDetectionResult(QuadPoints.DEFAULT_INSET, 0.15f, false)
+            return fallbackContrastBoundingBox(luma, w, h)
         }
 
         // Pick extremal outer-corner points minimizing distance to each frame corner
@@ -173,23 +280,62 @@ object DocumentEdgeDetector {
         )
 
         val area = polygonArea(quad)
-        if (area < 0.05f || area > 0.96f) {
-            return EdgeDetectionResult(QuadPoints.DEFAULT_INSET, 0.2f, false)
+        if (area < 0.06f || area > 0.94f) {
+            return fallbackContrastBoundingBox(luma, w, h)
         }
 
         val topWidth = abs(quad.topRight.x - quad.topLeft.x)
         val bottomWidth = abs(quad.bottomRight.x - quad.bottomLeft.x)
         val leftHeight = abs(quad.bottomLeft.y - quad.topLeft.y)
         val rightHeight = abs(quad.bottomRight.y - quad.topRight.y)
-        val symmetry = min(topWidth, bottomWidth) / max(0.01f, max(topWidth, bottomWidth)) *
-            min(leftHeight, rightHeight) / max(0.01f, max(leftHeight, rightHeight))
+        val aspectWidthRatio = min(topWidth, bottomWidth) / max(0.01f, max(topWidth, bottomWidth))
+        val aspectHeightRatio = min(leftHeight, rightHeight) / max(0.01f, max(leftHeight, rightHeight))
+        val symmetry = aspectWidthRatio * aspectHeightRatio
 
-        val confidence = (0.40f + 0.60f * symmetry).coerceIn(0f, 1f)
-        return if (confidence >= 0.40f) {
+        if (symmetry < 0.50f) {
+            return fallbackContrastBoundingBox(luma, w, h)
+        }
+
+        val confidence = (0.35f + 0.65f * symmetry).coerceIn(0f, 1f)
+        return if (confidence >= 0.65f) {
             EdgeDetectionResult(quad, confidence, true)
         } else {
-            EdgeDetectionResult(QuadPoints.DEFAULT_INSET, confidence, false)
+            fallbackContrastBoundingBox(luma, w, h)
         }
+    }
+
+    private fun fallbackContrastBoundingBox(luma: IntArray, w: Int, h: Int): EdgeDetectionResult {
+        val cornerAvg = (luma[0] + luma[w - 1] + luma[(h - 1) * w] + luma[(h - 1) * w + w - 1]) / 4
+        var minX = w
+        var maxX = 0
+        var minY = h
+        var maxY = 0
+        var count = 0
+
+        for (y in 0 until h) {
+            for (x in 0 until w) {
+                if (abs(luma[y * w + x] - cornerAvg) > 20) {
+                    if (x < minX) minX = x
+                    if (x > maxX) maxX = x
+                    if (y < minY) minY = y
+                    if (y > maxY) maxY = y
+                    count++
+                }
+            }
+        }
+
+        if (count > (w * h * 0.04) && maxX > minX && maxY > minY) {
+            val padX = max(1, ((maxX - minX) * 0.04).toInt())
+            val padY = max(1, ((maxY - minY) * 0.04).toInt())
+            val quad = QuadPoints(
+                topLeft = NormalizedPoint(((minX - padX).coerceAtLeast(0).toFloat() / w).coerceIn(0.01f, 0.48f), ((minY - padY).coerceAtLeast(0).toFloat() / h).coerceIn(0.01f, 0.48f)),
+                topRight = NormalizedPoint(((maxX + padX).coerceAtMost(w - 1).toFloat() / w).coerceIn(0.52f, 0.99f), ((minY - padY).coerceAtLeast(0).toFloat() / h).coerceIn(0.01f, 0.48f)),
+                bottomRight = NormalizedPoint(((maxX + padX).coerceAtMost(w - 1).toFloat() / w).coerceIn(0.52f, 0.99f), ((maxY + padY).coerceAtMost(h - 1).toFloat() / h).coerceIn(0.52f, 0.99f)),
+                bottomLeft = NormalizedPoint(((minX - padX).coerceAtLeast(0).toFloat() / w).coerceIn(0.01f, 0.48f), ((maxY + padY).coerceAtMost(h - 1).toFloat() / h).coerceIn(0.52f, 0.99f))
+            )
+            return EdgeDetectionResult(quad, 0.35f, false)
+        }
+        return EdgeDetectionResult(QuadPoints.DEFAULT_INSET, 0.15f, false)
     }
 
     private fun pickCorner(points: List<Pair<Int, Int>>, targetX: Int, targetY: Int): Pair<Int, Int> {

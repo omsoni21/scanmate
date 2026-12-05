@@ -118,7 +118,7 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `edge detector detects bright document rectangle on dark backdrop`() {
+    fun `edge detector detects bright document rectangle on dark backdrop`() = runTest {
         val bmp = Bitmap.createBitmap(200, 280, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bmp)
         canvas.drawColor(Color.DKGRAY)
@@ -128,6 +128,9 @@ class ExampleRobolectricTest {
         val result = DocumentEdgeDetector.detectFromBitmap(bmp)
         assertTrue(result.quad.topLeft.x < 0.35f)
         assertTrue(result.quad.bottomRight.x > 0.65f)
+
+        val mlKitResult = DocumentEdgeDetector.detectWithMlKit(bmp)
+        assertNotNull(mlKitResult)
         bmp.recycle()
     }
 

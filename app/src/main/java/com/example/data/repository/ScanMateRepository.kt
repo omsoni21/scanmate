@@ -13,6 +13,7 @@ import com.example.data.ocr.OcrEngine
 import com.example.data.pdf.PdfGenerator
 import com.example.data.pdf.PdfInspectOutcome
 import com.example.data.pdf.PdfRendererHelper
+import com.example.data.processing.DocumentEdgeDetector
 import com.example.data.storage.LocalFileStorage
 import com.example.domain.model.DocumentFilter
 import com.example.domain.model.ImageQuality
@@ -278,13 +279,15 @@ class ScanMateRepository @Inject constructor(
                         val procFile = fileStorage.createProcessedImageFile()
                         fileStorage.saveBitmapJpeg(bmp, origFile, 92)
                         fileStorage.saveBitmapJpeg(bmp, procFile, 92)
+                        val edgeRes = DocumentEdgeDetector.detectWithMlKit(bmp)
                         bmp.recycle()
                         result.add(
                             ScanDraftPage(
                                 originalImagePath = origFile.absolutePath,
                                 processedImagePath = procFile.absolutePath,
                                 filter = DocumentFilter.ORIGINAL,
-                                cropCorners = QuadPoints.FULL_FRAME
+                                cropCorners = edgeRes.quad,
+                                edgeAutoDetected = edgeRes.isAutoDetected
                             )
                         )
                     }

@@ -40,6 +40,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -61,6 +62,7 @@ import com.example.domain.model.QuadPoints
 import com.example.ui.theme.ElectricBlue
 import com.example.ui.theme.TealAccentBright
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.hypot
 import kotlin.math.min
@@ -79,15 +81,23 @@ fun PageCropScreen(
     val session by viewModel.sessionState.collectAsStateWithLifecycle()
     val page = session.pages.find { it.id == pageId }
 
+    val scope = rememberCoroutineScope()
     var originalBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var quad by remember(pageId) { mutableStateOf(page?.cropCorners ?: QuadPoints.DEFAULT_INSET) }
     var rotationDegrees by remember(pageId) { mutableIntStateOf(page?.rotationDegrees ?: 0) }
     var isSaving by remember { mutableStateOf(false) }
+    var isAutoDetecting by remember { mutableStateOf(false) }
 
     LaunchedEffect(page?.originalImagePath) {
         val path = page?.originalImagePath ?: return@LaunchedEffect
         val loaded = withContext(Dispatchers.IO) { fileStorage.loadBitmap(path, 1600) }
         originalBitmap = loaded
+        if (loaded != null && (page.edgeAutoDetected != true || quad == QuadPoints.DEFAULT_INSET)) {
+            val detected = DocumentEdgeDetector.detectWithMlKit(loaded)
+            if (detected.isAutoDetected) {
+                quad = detected.quad
+            }
+        }
     }
 
     Scaffold(
@@ -125,12 +135,21 @@ fun PageCropScreen(
                         OutlinedButton(
                             onClick = {
                                 val bmp = originalBitmap ?: return@OutlinedButton
-                                val detected = DocumentEdgeDetector.detectFromBitmap(bmp)
-                                quad = detected.quad
+                                scope.launch {
+                                    isAutoDetecting = true
+                                    val detected = DocumentEdgeDetector.detectWithMlKit(bmp)
+                                    quad = detected.quad
+                                    isAutoDetecting = false
+                                }
                             },
+                            enabled = !isAutoDetecting && originalBitmap != null,
                             modifier = Modifier.weight(1f)
                         ) {
-                            Icon(Icons.Rounded.AutoFixHigh, contentDescription = null, modifier = Modifier.size(18.dp))
+                            if (isAutoDetecting) {
+                                CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                            } else {
+                                Icon(Icons.Rounded.AutoFixHigh, contentDescription = null, modifier = Modifier.size(18.dp))
+                            }
                             Spacer(Modifier.width(6.dp))
                             Text("Auto Detect")
                         }
@@ -198,8 +217,8 @@ fun PageCropScreen(
                     .padding(20.dp),
                 contentAlignment = Alignment.Center
             ) {
-                val containerW = constraints.maxWidth.toFloat()
-                val containerH = constraints.maxHeight.toFloat()
+                val containerW = this.constraints.maxWidth.toFloat()
+                val containerH = this.constraints.maxHeight.toFloat()
                 val scale = min(containerW / bmp.width, containerH / bmp.height)
                 val imgW = bmp.width * scale
                 val imgH = bmp.height * scale
