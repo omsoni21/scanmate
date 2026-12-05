@@ -31,8 +31,8 @@ Get the latest ready-to-install Android APK directly:
 
 | Build Type | Download Link | File Size | Description |
 | :--- | :--- | :--- | :--- |
-| **🚀 Release APK (Recommended)** | [**Download app-release.apk** 📥](https://github.com/omsoni21/scanmate/releases/latest/download/app-release.apk) | ~67 MB | Optimized release build with offline ML Kit & PDF engines |
-| **🧪 Debug APK** | [**Download app-debug.apk** 📥](https://raw.githubusercontent.com/omsoni21/scanmate/main/app/build/outputs/apk/debug/app-debug.apk) | ~75 MB | Testing build with logs & debug symbols |
+| **🚀 Direct Download (Debug APK)** | [**Download ScanMate-debug.apk** 📥](https://github.com/omsoni21/scanmate/raw/main/app/build/outputs/apk/debug/app-debug.apk) | ~75 MB | Direct ready-to-install Android APK with full offline ML Kit |
+| **📦 GitHub Release APK** | [**Download app-release.apk** 📥](https://github.com/omsoni21/scanmate/releases/latest/download/app-release.apk) | ~67 MB | Production release build |
 
 > 💡 **Tip:** After downloading on your Android device, enable *"Install from Unknown Sources"* if prompted.
 
