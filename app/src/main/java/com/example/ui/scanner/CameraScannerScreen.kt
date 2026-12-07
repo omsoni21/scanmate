@@ -120,7 +120,7 @@ fun CameraScannerScreen(
     var hasCameraPermission by remember {
         mutableStateOf(
             ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) ==
-                PackageManager.PERMISSION_GRANTED
+                    PackageManager.PERMISSION_GRANTED
         )
     }
 
@@ -255,8 +255,7 @@ fun CameraScannerScreen(
 
     fun triggerCapture() {
         val capture = imageCapture ?: return
-        if (state.isCapturing) return
-        viewModel.setCapturing(true)
+        if (!viewModel.tryBeginCapture()) return
         haptics.performHapticFeedback(HapticFeedbackType.LongPress)
         val outFile = viewModel.createCaptureOutputFile()
         val outputOptions = ImageCapture.OutputFileOptions.Builder(outFile).build()
@@ -381,15 +380,13 @@ fun CameraScannerScreen(
 
                     val analysis = analysisBuilder.build()
 
+                    // ViewModel owns ImageProxy lifecycle and closes each frame
+                    // after ML Kit completes (or immediately when a frame is skipped).
                     analysis.setAnalyzer(analysisExecutor) { imageProxy ->
-                        try {
-                            viewModel.analyzeFrame(imageProxy) {
-                                ContextCompat.getMainExecutor(context).execute {
-                                    triggerCapture()
-                                }
+                        viewModel.analyzeFrame(imageProxy) {
+                            ContextCompat.getMainExecutor(context).execute {
+                                triggerCapture()
                             }
-                        } finally {
-                            imageProxy.close()
                         }
                     }
 
@@ -511,8 +508,8 @@ fun CameraScannerScreen(
                             imageVector = if (state.isTorchOn && hasFlashUnit) Icons.Rounded.FlashOn else Icons.Rounded.FlashOff,
                             contentDescription = "Toggle flashlight",
                             tint = if (!hasFlashUnit) Color.White.copy(alpha = 0.38f)
-                                   else if (state.isTorchOn) Color.Yellow
-                                   else Color.White
+                            else if (state.isTorchOn) Color.Yellow
+                            else Color.White
                         )
                     }
                     IconButton(onClick = viewModel::toggleGrid, modifier = Modifier.testTag("camera_grid_button")) {
