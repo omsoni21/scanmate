@@ -146,7 +146,7 @@ object DocumentEdgeDetector {
 
             detectFromLumaGrid(luma, targetW, targetH)
         }.getOrElse {
-            fallbackContrastBoundingBox(100, 100)
+            fallbackContrastBoundingBox(IntArray(0), 100, 100)
         }
     }
 
@@ -156,7 +156,7 @@ object DocumentEdgeDetector {
     fun detectFromImageProxy(imageProxy: ImageProxy): EdgeDetectionResult {
         return runCatching {
             val plane = imageProxy.planes.firstOrNull()
-                ?: return fallbackContrastBoundingBox(100, 100)
+                ?: return fallbackContrastBoundingBox(IntArray(0), 100, 100)
 
             val buffer = plane.buffer.duplicate()
             val rowStride = plane.rowStride
@@ -210,7 +210,7 @@ object DocumentEdgeDetector {
 
             detectFromLumaGrid(luma, gridW, gridH)
         }.getOrElse {
-            fallbackContrastBoundingBox(100, 100)
+            fallbackContrastBoundingBox(IntArray(0), 100, 100)
         }
     }
 
@@ -220,7 +220,7 @@ object DocumentEdgeDetector {
         height: Int
     ): EdgeDetectionResult {
         if (luma.size < width * height || width < 20 || height < 20) {
-            return fallbackContrastBoundingBox(width, height)
+            return fallbackContrastBoundingBox(luma, width, height)
         }
 
         // STEP 1: Sobel X/Y Gradients & Adaptive Binary Edge Map
@@ -252,7 +252,7 @@ object DocumentEdgeDetector {
         }
 
         val meanGradient = (totalGradient / max(1, (width - 2) * (height - 2))).toInt()
-        val edgeThreshold = max(26, (meanGradient * 1.25f).toInt())
+        val edgeThreshold = max(24, (meanGradient * 1.20f).toInt())
 
         val rawEdges = BooleanArray(width * height)
         for (i in gradients.indices) {
@@ -287,12 +287,12 @@ object DocumentEdgeDetector {
         // STEP 3: Boundary Contour Extraction & Convex Hull Calculation
         val boundaryPoints = extractBoundaryPoints(closedEdges, width, height)
         if (boundaryPoints.size < 12) {
-            return fallbackContrastBoundingBox(width, height)
+            return fallbackContrastBoundingBox(luma, width, height)
         }
 
         val hullPoints = convexHull(boundaryPoints)
         if (hullPoints.size < 4) {
-            return fallbackContrastBoundingBox(width, height)
+            return fallbackContrastBoundingBox(luma, width, height)
         }
 
         // STEP 4: Douglas-Peucker Polygon Approximation
@@ -305,7 +305,7 @@ object DocumentEdgeDetector {
         }
 
         if (approxPoly.size < 4) {
-            return fallbackContrastBoundingBox(width, height)
+            return fallbackContrastBoundingBox(luma, width, height)
         }
 
         // STEP 5 & 7: Order Corners (TL, TR, BR, BL) & Refine with Gradient Peak
@@ -326,7 +326,7 @@ object DocumentEdgeDetector {
         // STEP 6: Candidate Scoring & Validation
         val area = polygonArea(quad)
         if (area < 0.08f || area > 0.94f) {
-            return fallbackContrastBoundingBox(width, height)
+            return fallbackContrastBoundingBox(luma, width, height)
         }
 
         val topW = distance(quad.topLeft, quad.topRight)
@@ -338,7 +338,7 @@ object DocumentEdgeDetector {
         val hRatio = min(leftH, rightH) / max(0.01f, max(leftH, rightH))
 
         if (wRatio < 0.28f || hRatio < 0.28f) {
-            return fallbackContrastBoundingBox(width, height)
+            return fallbackContrastBoundingBox(luma, width, height)
         }
 
         val confidence = (0.72f + wRatio * hRatio * 0.22f).coerceIn(0.68f, 0.96f)
@@ -582,20 +582,92 @@ object DocumentEdgeDetector {
     }
 
     private fun fallbackContrastBoundingBox(
+        luma: IntArray,
         width: Int,
         height: Int
     ): EdgeDetectionResult {
-        val quad = QuadPoints(
-            topLeft = NormalizedPoint(0.06f, 0.06f),
-            topRight = NormalizedPoint(0.94f, 0.06f),
-            bottomRight = NormalizedPoint(0.94f, 0.94f),
-            bottomLeft = NormalizedPoint(0.06f, 0.94f)
+        if (luma.size < width * height || width < 20 || height < 20) {
+            val defaultQuad = QuadPoints(
+                topLeft = NormalizedPoint(0.08f, 0.08f),
+                topRight = NormalizedPoint(0.92f, 0.08f),
+                bottomRight = NormalizedPoint(0.92f, 0.92f),
+                bottomLeft = NormalizedPoint(0.08f, 0.92f)
+            )
+            return EdgeDetectionResult(defaultQuad, 0.40f, false)
+        }
+
+        val borderAvg = calculateBorderLuma(luma, width, height)
+        var minX = width
+        var maxX = 0
+        var minY = height
+        var maxY = 0
+        var docPixelCount = 0
+
+        for (y in 0 until height) {
+            val row = y * width
+            for (x in 0 until width) {
+                val v = luma[row + x]
+                if (abs(v - borderAvg) >= 16) {
+                    if (x < minX) minX = x
+                    if (x > maxX) maxX = x
+                    if (y < minY) minY = y
+                    if (y > maxY) maxY = y
+                    docPixelCount++
+                }
+            }
+        }
+
+        if (docPixelCount > (width * height * 0.04) && maxX > minX + 16 && maxY > minY + 16) {
+            val normMinX = (minX.toFloat() / (width - 1)).coerceIn(0.02f, 0.45f)
+            val normMaxX = (maxX.toFloat() / (width - 1)).coerceIn(0.55f, 0.98f)
+            val normMinY = (minY.toFloat() / (height - 1)).coerceIn(0.02f, 0.45f)
+            val normMaxY = (maxY.toFloat() / (height - 1)).coerceIn(0.55f, 0.98f)
+
+            val quad = QuadPoints(
+                topLeft = NormalizedPoint(normMinX, normMinY),
+                topRight = NormalizedPoint(normMaxX, normMinY),
+                bottomRight = NormalizedPoint(normMaxX, normMaxY),
+                bottomLeft = NormalizedPoint(normMinX, normMaxY)
+            )
+            return EdgeDetectionResult(
+                quad = quad,
+                confidence = 0.60f,
+                isAutoDetected = true
+            )
+        }
+
+        val fallbackQuad = QuadPoints(
+            topLeft = NormalizedPoint(0.08f, 0.08f),
+            topRight = NormalizedPoint(0.92f, 0.08f),
+            bottomRight = NormalizedPoint(0.92f, 0.92f),
+            bottomLeft = NormalizedPoint(0.08f, 0.92f)
         )
         return EdgeDetectionResult(
-            quad = quad,
+            quad = fallbackQuad,
             confidence = 0.40f,
             isAutoDetected = false
         )
+    }
+
+    private fun calculateBorderLuma(
+        luma: IntArray,
+        width: Int,
+        height: Int
+    ): Int {
+        if (luma.isEmpty()) return 128
+        var sum = 0L
+        var count = 0
+        for (x in 0 until width step 2) {
+            sum += luma[x]
+            sum += luma[(height - 1) * width + x]
+            count += 2
+        }
+        for (y in 1 until height - 1 step 2) {
+            sum += luma[y * width]
+            sum += luma[y * width + width - 1]
+            count += 2
+        }
+        return (sum / max(1, count)).toInt()
     }
 
     private fun distance(first: NormalizedPoint, second: NormalizedPoint): Float {

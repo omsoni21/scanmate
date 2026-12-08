@@ -135,6 +135,38 @@ class ExampleRobolectricTest {
     }
 
     @Test
+    fun `document scanner crops captured image to detected quad boundaries`() = runTest {
+        val originalBmp = Bitmap.createBitmap(1000, 1000, Bitmap.Config.ARGB_8888).apply {
+            eraseColor(Color.BLACK)
+        }
+        val canvas = Canvas(originalBmp)
+        val documentPaint = Paint().apply { color = Color.WHITE }
+        // Draw document page in central region (200, 200) to (800, 800)
+        canvas.drawRect(200f, 200f, 800f, 800f, documentPaint)
+
+        val detected = DocumentEdgeDetector.detectFromBitmap(originalBmp)
+        assertTrue(detected.isAutoDetected)
+        // Quad should be around 0.20 to 0.80 range, not full frame
+        assertTrue(detected.quad.topLeft.x >= 0.15f && detected.quad.topLeft.x <= 0.25f)
+
+        val cropped = ImageProcessor.processFullPipeline(
+            originalBitmap = originalBmp,
+            quad = detected.quad,
+            rotationDegrees = 0,
+            filter = DocumentFilter.AUTO_ENHANCE,
+            brightness = 0f,
+            contrast = 1f,
+            sharpness = 0.2f,
+            quality = ImageQuality.BALANCED
+        )
+
+        assertNotNull(cropped)
+        assertTrue(cropped.width > 0 && cropped.height > 0)
+        originalBmp.recycle()
+        cropped.recycle()
+    }
+
+    @Test
     fun `image processor runs all 7 filters and perspective warp without error`() = runTest {
         val bmp = Bitmap.createBitmap(160, 200, Bitmap.Config.ARGB_8888)
         bmp.eraseColor(Color.LTGRAY)
