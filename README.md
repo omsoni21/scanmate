@@ -37,17 +37,16 @@ Get the latest ready-to-install Android APK directly:
 
 ---
 
-## 📸 App Screenshots & Preview
+## 📸 App Screenshots & Real Functional Screens
 
 <div align="center">
 
-| Camera & Edge Scan | Crop & Perspective | ML Kit OCR Text | Multi-Page PDF Editor | Document Library |
+| 1️⃣ Live Edge & Camera | 2️⃣ Crop & Perspective | 3️⃣ On-Device OCR Text | 4️⃣ Multi-Page PDF Editor | 5️⃣ Document Library |
 |:---:|:---:|:---:|:---:|:---:|
-| <img src="docs/screenshots/camera_scan.png" width="180" alt="Camera Scan"/> | <img src="docs/screenshots/crop_screen.png" width="180" alt="Crop Screen"/> | <img src="docs/screenshots/ocr_text.png" width="180" alt="OCR Text"/> | <img src="docs/screenshots/pdf_editor.png" width="180" alt="PDF Editor"/> | <img src="docs/screenshots/library.png" width="180" alt="Library"/> |
+| <img src="https://raw.githubusercontent.com/omsoni21/scanmate/main/docs/screenshots/camera_scan.png" width="185" alt="Camera Scan"/> | <img src="https://raw.githubusercontent.com/omsoni21/scanmate/main/docs/screenshots/crop_screen.png" width="185" alt="Crop Screen"/> | <img src="https://raw.githubusercontent.com/omsoni21/scanmate/main/docs/screenshots/ocr_text.png" width="185" alt="OCR Text"/> | <img src="https://raw.githubusercontent.com/omsoni21/scanmate/main/docs/screenshots/pdf_editor.png" width="185" alt="PDF Editor"/> | <img src="https://raw.githubusercontent.com/omsoni21/scanmate/main/docs/screenshots/library.png" width="185" alt="Library"/> |
+| *Auto Edge & ML Kit* | *4-Corner Straightening* | *100% Offline Text Extraction* | *Page Reordering & Filters* | *Vault & Custom Folders* |
 
 </div>
-
-> 📌 *Note: Place your screenshot PNG files in `docs/screenshots/` folder to display them on GitHub.*
 
 ---
 
