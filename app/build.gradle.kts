@@ -21,6 +21,10 @@ android {
     versionCode = 1
     versionName = "1.0"
 
+    ndk {
+      abiFilters.addAll(listOf("arm64-v8a", "armeabi-v7a"))
+    }
+
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
 
@@ -132,6 +136,7 @@ dependencies {
   implementation(libs.androidx.exifinterface)
   implementation(libs.androidx.concurrent.futures.ktx)
   implementation(libs.pdfbox.android)
+  implementation(libs.opencv)
   // implementation(libs.converter.moshi)
   // implementation(libs.firebase.ai)
   // implementation(libs.firebase.firestore)

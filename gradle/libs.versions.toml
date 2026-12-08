@@ -48,6 +48,7 @@ exifinterface = "1.4.0"
 concurrentFuturesKtx = "1.2.0"
 pdfboxAndroid = "2.0.27.0"
 playServicesMlkitDocumentScanner = "16.0.0"
+opencv = "4.9.0"
 
 
 [libraries]
@@ -111,6 +112,7 @@ androidx-exifinterface = { group = "androidx.exifinterface", name = "exifinterfa
 androidx-concurrent-futures-ktx = { group = "androidx.concurrent", name = "concurrent-futures-ktx", version.ref = "concurrentFuturesKtx" }
 pdfbox-android = { group = "com.tom-roush", name = "pdfbox-android", version.ref = "pdfboxAndroid" }
 mlkit-document-scanner = { group = "com.google.android.gms", name = "play-services-mlkit-document-scanner", version.ref = "playServicesMlkitDocumentScanner" }
+opencv = { group = "org.opencv", name = "opencv", version.ref = "opencv" }
 
 
 [plugins]

@@ -89,7 +89,7 @@ Get the latest updated, ready-to-install Android APK directly from GitHub:
 - **Architecture:** MVVM + Repository Pattern + Clean Architecture
 - **UI Framework:** Jetpack Compose, Material 3, Navigation Compose
 - **Camera API:** AndroidX CameraX (Preview, ImageCapture, ImageAnalysis)
-- **Computer Vision & OCR:** Custom Quadrilateral Contour Detection + Google ML Kit Text Recognition (Latin)
+- **Computer Vision & OCR:** OpenCV Canny & Contour Polygon Analysis + Google ML Kit Text Recognition (Latin)
 - **PDF Engines:** Native `android.graphics.pdf.PdfDocument` & Apache `PDFBox-Android`
 - **Database & Storage:** Room Database + DataStore Preferences + Android Internal Storage
 - **Dependency Injection:** Hilt (Dagger)
