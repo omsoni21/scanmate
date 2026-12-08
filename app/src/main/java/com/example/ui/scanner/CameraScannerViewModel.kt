@@ -247,13 +247,13 @@ class CameraScannerViewModel @Inject constructor(
                 imageProxy
             )
 
-            val quad = if (result.isAutoDetected) {
+            var quad = if (result.isAutoDetected) {
                 result.quad
             } else {
                 null
             }
 
-            // 2. Check whether corners are stable across frames.
+            // 2. Temporal smoothing and stability across consecutive frames.
             val previousQuad = lastDetectedQuad
 
             val newStableCount =
@@ -262,6 +262,7 @@ class CameraScannerViewModel @Inject constructor(
                     previousQuad != null &&
                     DocumentEdgeDetector.isStable(quad, previousQuad)
                 ) {
+                    quad = DocumentEdgeDetector.smoothQuad(quad, previousQuad, 0.40f)
                     _uiState.value.stableFrameCount + 1
                 } else {
                     0
