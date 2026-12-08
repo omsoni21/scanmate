@@ -354,19 +354,15 @@ class CameraScannerViewModel @Inject constructor(
                 )
             }
 
-            // 5. Require at least 3 stable detections.
-            // Confidence alone cannot trigger auto-capture.
-            val isEdgeReady =
-                quad != null &&
-                        result.isAutoDetected &&
-                        newStableCount >= 3
+            // 5. Trigger auto capture when document edges or text region is stable across consecutive frames
+            val isEdgeReady = quad != null && result.isAutoDetected && newStableCount >= 2
+            val isTextReady = quad != null && _uiState.value.hasTextDetected && stableTextCount >= 2
 
-            // OCR text alone is not sufficient for capture.
             if (
                 autoCaptureEnabled.value &&
-                isEdgeReady &&
+                (isEdgeReady || isTextReady) &&
                 !captureInProgress.get() &&
-                now - lastAutoTriggerMillis > 1500L
+                now - lastAutoTriggerMillis > 1200L
             ) {
                 lastAutoTriggerMillis = now
                 onShouldAutoCapture()

@@ -52,27 +52,61 @@ object DocumentEdgeDetector {
                 textRecognizer.process(inputImage)
                     .addOnSuccessListener { visionText ->
                         val blocks = visionText.textBlocks
-                        if (blocks.isEmpty() || !lumaResult.isAutoDetected) {
+                        if (blocks.isEmpty()) {
                             cont.resume(null)
                             return@addOnSuccessListener
                         }
 
                         val w = bitmap.width.toFloat()
                         val h = bitmap.height.toFloat()
-                        var textInsideCount = 0
 
-                        for (block in blocks) {
-                            val box = block.boundingBox ?: continue
-                            val cx = box.exactCenterX() / w
-                            val cy = box.exactCenterY() / h
-                            if (isPointInsideQuad(cx, cy, lumaResult.quad)) {
-                                textInsideCount++
+                        if (lumaResult.isAutoDetected) {
+                            var textInsideCount = 0
+                            for (block in blocks) {
+                                val box = block.boundingBox ?: continue
+                                val cx = box.exactCenterX() / w
+                                val cy = box.exactCenterY() / h
+                                if (isPointInsideQuad(cx, cy, lumaResult.quad)) {
+                                    textInsideCount++
+                                }
+                            }
+                            if (textInsideCount > 0) {
+                                val boostedConf = min(0.96f, lumaResult.confidence + 0.15f)
+                                cont.resume(lumaResult.copy(confidence = boostedConf))
+                                return@addOnSuccessListener
                             }
                         }
 
-                        if (textInsideCount > 0) {
-                            val boostedConf = min(0.96f, lumaResult.confidence + 0.15f)
-                            cont.resume(lumaResult.copy(confidence = boostedConf))
+                        // Fallback: If Sobel didn't detect edges, build envelope from text blocks
+                        var minX = Float.MAX_VALUE
+                        var minY = Float.MAX_VALUE
+                        var maxX = -Float.MAX_VALUE
+                        var maxY = -Float.MAX_VALUE
+                        var validCount = 0
+
+                        for (block in blocks) {
+                            val box = block.boundingBox ?: continue
+                            val left = box.left / w
+                            val top = box.top / h
+                            val right = box.right / w
+                            val bottom = box.bottom / h
+                            if (left < minX) minX = left
+                            if (top < minY) minY = top
+                            if (right > maxX) maxX = right
+                            if (bottom > maxY) maxY = bottom
+                            validCount++
+                        }
+
+                        if (validCount > 0 && maxX > minX && maxY > minY) {
+                            val padX = max(0.04f, (maxX - minX) * 0.10f)
+                            val padY = max(0.04f, (maxY - minY) * 0.10f)
+                            val textQuad = QuadPoints(
+                                topLeft = NormalizedPoint((minX - padX).coerceIn(0.01f, 0.48f), (minY - padY).coerceIn(0.01f, 0.48f)),
+                                topRight = NormalizedPoint((maxX + padX).coerceIn(0.52f, 0.99f), (minY - padY).coerceIn(0.01f, 0.48f)),
+                                bottomRight = NormalizedPoint((maxX + padX).coerceIn(0.52f, 0.99f), (maxY + padY).coerceIn(0.52f, 0.99f)),
+                                bottomLeft = NormalizedPoint((minX - padX).coerceIn(0.01f, 0.48f), (maxY + padY).coerceIn(0.52f, 0.99f))
+                            )
+                            cont.resume(EdgeDetectionResult(textQuad, 0.88f, true))
                         } else {
                             cont.resume(null)
                         }

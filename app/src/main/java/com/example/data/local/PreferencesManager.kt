@@ -60,7 +60,7 @@ class PreferencesManager @Inject constructor(
     }
 
     val autoCaptureEnabled: Flow<Boolean> = context.scanMateDataStore.data.map { prefs ->
-        prefs[Keys.AUTO_CAPTURE] ?: false
+        prefs[Keys.AUTO_CAPTURE] ?: true
     }
 
     val gridOverlayEnabled: Flow<Boolean> = context.scanMateDataStore.data.map { prefs ->
