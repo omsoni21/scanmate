@@ -75,7 +75,6 @@ import com.example.ui.components.DocumentListCard
 import com.example.ui.components.DocumentTypeBadge
 import com.example.ui.components.EmptyStateView
 import com.example.ui.components.MoveToFolderSheet
-import com.example.ui.components.OfflinePrivacyBadge
 import com.example.ui.components.RenameDialog
 import com.example.ui.components.folderIconForKey
 import com.example.ui.components.formatFileSize
@@ -164,25 +163,18 @@ fun HomeScreen(
                             .padding(20.dp)
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Column {
-                                    Text(
-                                        text = greeting,
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = Color.White.copy(alpha = 0.85f)
-                                    )
-                                    Text(
-                                        text = "ScanMate Vault",
-                                        style = MaterialTheme.typography.headlineMedium,
-                                        color = Color.White,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                                OfflinePrivacyBadge()
+                            Column {
+                                Text(
+                                    text = greeting,
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = Color.White.copy(alpha = 0.85f)
+                                )
+                                Text(
+                                    text = "ScanMate Vault",
+                                    style = MaterialTheme.typography.headlineMedium,
+                                    color = Color.White,
+                                    fontWeight = FontWeight.Bold
+                                )
                             }
 
                             Row(
