@@ -96,11 +96,13 @@ class ActiveScanSessionHolder @Inject constructor(
         val powerProfile = batteryStatusMonitor.currentProfile()
         val bitmap = fileStorage.loadBitmap(originalFile.absolutePath, powerProfile.maxCaptureInputDimensionPx)
         val detection = if (bitmap != null) {
-            if (preDetectedQuad != null) {
-                val res = DocumentEdgeDetector.detectWithMlKit(bitmap)
-                if (res.isAutoDetected) res else res.copy(quad = preDetectedQuad)
+            val res = DocumentEdgeDetector.detectWithMlKit(bitmap)
+            if (res.isAutoDetected) {
+                res
+            } else if (preDetectedQuad != null && preDetectedQuad != QuadPoints.DEFAULT_INSET) {
+                res.copy(quad = preDetectedQuad, isAutoDetected = true)
             } else {
-                DocumentEdgeDetector.detectWithMlKit(bitmap)
+                res
             }
         } else null
 
