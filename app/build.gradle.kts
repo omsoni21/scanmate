@@ -128,6 +128,7 @@ dependencies {
   implementation(libs.androidx.hilt.navigation.compose)
   implementation(libs.kotlinx.serialization.json)
   implementation(libs.mlkit.text.recognition)
+  implementation(libs.mlkit.document.scanner)
   implementation(libs.androidx.exifinterface)
   implementation(libs.androidx.concurrent.futures.ktx)
   implementation(libs.pdfbox.android)

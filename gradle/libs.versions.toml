@@ -47,6 +47,7 @@ mlkitTextRecognition = "16.0.1"
 exifinterface = "1.4.0"
 concurrentFuturesKtx = "1.2.0"
 pdfboxAndroid = "2.0.27.0"
+playServicesMlkitDocumentScanner = "16.0.0"
 
 
 [libraries]
@@ -109,6 +110,7 @@ mlkit-text-recognition = { group = "com.google.mlkit", name = "text-recognition"
 androidx-exifinterface = { group = "androidx.exifinterface", name = "exifinterface", version.ref = "exifinterface" }
 androidx-concurrent-futures-ktx = { group = "androidx.concurrent", name = "concurrent-futures-ktx", version.ref = "concurrentFuturesKtx" }
 pdfbox-android = { group = "com.tom-roush", name = "pdfbox-android", version.ref = "pdfboxAndroid" }
+mlkit-document-scanner = { group = "com.google.android.gms", name = "play-services-mlkit-document-scanner", version.ref = "playServicesMlkitDocumentScanner" }
 
 
 [plugins]

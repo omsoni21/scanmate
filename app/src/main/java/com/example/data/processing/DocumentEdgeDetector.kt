@@ -1,4 +1,3 @@
-
 package com.example.data.processing
 
 import android.graphics.Bitmap
@@ -32,12 +31,12 @@ object DocumentEdgeDetector {
 
     fun detectFromBitmap(bitmap: Bitmap): EdgeDetectionResult {
         return runCatching {
-            val targetW = 120
+            val targetW = 240
             val targetH = max(
-                80,
+                160,
                 (bitmap.height * (targetW.toFloat() / max(1, bitmap.width)))
                     .toInt()
-                    .coerceAtMost(200)
+                    .coerceAtMost(360)
             )
 
             val scaled = Bitmap.createScaledBitmap(
@@ -100,8 +99,8 @@ object DocumentEdgeDetector {
             val srcH = imageProxy.height
             val rotation = imageProxy.imageInfo.rotationDegrees
 
-            val gridW = 120
-            val gridH = 160
+            val gridW = 160
+            val gridH = 200
             val luma = IntArray(gridW * gridH)
 
             for (gy in 0 until gridH) {
@@ -125,7 +124,7 @@ object DocumentEdgeDetector {
                         }
 
                         270 -> {
-                            sx = ((1f - ny) * (srcW - 1)).toInt()
+                            sx = ((1f - ny) * (srcH - 1)).toInt()
                             sy = (nx * (srcH - 1)).toInt()
                         }
 
@@ -178,7 +177,7 @@ object DocumentEdgeDetector {
         var totalGradient = 0L
         var maxGradient = 0
 
-        // Sobel edge detection
+        // Sobel edge gradient computation
         for (y in 1 until height - 1) {
             for (x in 1 until width - 1) {
 
@@ -209,139 +208,104 @@ object DocumentEdgeDetector {
                         ((width - 2) * (height - 2))
                 ).toInt()
 
-        val threshold = max(45, (meanGradient * 1.5f).toInt())
+        val threshold = max(35, (meanGradient * 1.3f).toInt())
 
         if (maxGradient < threshold) {
             return fallbackContrastBoundingBox(luma, width, height)
         }
 
-        val centerX = width / 2
-        val centerY = height / 2
+        val centerX = width / 2f
+        val centerY = height / 2f
 
-        val tlCandidates = mutableListOf<Pair<Int, Int>>()
-        val trCandidates = mutableListOf<Pair<Int, Int>>()
-        val brCandidates = mutableListOf<Pair<Int, Int>>()
-        val blCandidates = mutableListOf<Pair<Int, Int>>()
+        val topEdgePoints = mutableListOf<Pair<Float, Float>>()
+        val bottomEdgePoints = mutableListOf<Pair<Float, Float>>()
+        val leftEdgePoints = mutableListOf<Pair<Float, Float>>()
+        val rightEdgePoints = mutableListOf<Pair<Float, Float>>()
 
-        // Scan horizontal lines from left and right.
-        for (y in 3 until height - 3 step 2) {
-
-            var leftBestX = -1
-            var leftBestValue = threshold
-
-            for (x in 3 until centerX) {
-                val value = gradients[y * width + x]
-
-                if (value > leftBestValue) {
-                    leftBestValue = value
-                    leftBestX = x
+        // Directional edge scans from boundaries inward
+        for (y in 2 until height - 2 step 2) {
+            // Left scan
+            for (x in 2 until centerX.toInt()) {
+                if (gradients[y * width + x] >= threshold) {
+                    leftEdgePoints.add(x.toFloat() to y.toFloat())
+                    break
                 }
             }
-
-            if (leftBestX >= 0) {
-                if (y < centerY) {
-                    tlCandidates.add(leftBestX to y)
-                } else {
-                    blCandidates.add(leftBestX to y)
-                }
-            }
-
-            var rightBestX = -1
-            var rightBestValue = threshold
-
-            for (x in centerX until width - 3) {
-                val value = gradients[y * width + x]
-
-                if (value > rightBestValue) {
-                    rightBestValue = value
-                    rightBestX = x
-                }
-            }
-
-            if (rightBestX >= 0) {
-                if (y < centerY) {
-                    trCandidates.add(rightBestX to y)
-                } else {
-                    brCandidates.add(rightBestX to y)
+            // Right scan
+            for (x in width - 3 downTo centerX.toInt()) {
+                if (gradients[y * width + x] >= threshold) {
+                    rightEdgePoints.add(x.toFloat() to y.toFloat())
+                    break
                 }
             }
         }
 
-        // Scan vertical lines from top and bottom.
-        for (x in 3 until width - 3 step 2) {
-
-            var topBestY = -1
-            var topBestValue = threshold
-
-            for (y in 3 until centerY) {
-                val value = gradients[y * width + x]
-
-                if (value > topBestValue) {
-                    topBestValue = value
-                    topBestY = y
+        for (x in 2 until width - 2 step 2) {
+            // Top scan
+            for (y in 2 until centerY.toInt()) {
+                if (gradients[y * width + x] >= threshold) {
+                    topEdgePoints.add(x.toFloat() to y.toFloat())
+                    break
                 }
             }
-
-            if (topBestY >= 0) {
-                if (x < centerX) {
-                    tlCandidates.add(x to topBestY)
-                } else {
-                    trCandidates.add(x to topBestY)
-                }
-            }
-
-            var bottomBestY = -1
-            var bottomBestValue = threshold
-
-            for (y in centerY until height - 3) {
-                val value = gradients[y * width + x]
-
-                if (value > bottomBestValue) {
-                    bottomBestValue = value
-                    bottomBestY = y
-                }
-            }
-
-            if (bottomBestY >= 0) {
-                if (x < centerX) {
-                    blCandidates.add(x to bottomBestY)
-                } else {
-                    brCandidates.add(x to bottomBestY)
+            // Bottom scan
+            for (y in height - 3 downTo centerY.toInt()) {
+                if (gradients[y * width + x] >= threshold) {
+                    bottomEdgePoints.add(x.toFloat() to y.toFloat())
+                    break
                 }
             }
         }
 
         if (
-            tlCandidates.size < 3 ||
-            trCandidates.size < 3 ||
-            brCandidates.size < 3 ||
-            blCandidates.size < 3
+            topEdgePoints.size < 3 ||
+            bottomEdgePoints.size < 3 ||
+            leftEdgePoints.size < 3 ||
+            rightEdgePoints.size < 3
         ) {
             return fallbackContrastBoundingBox(luma, width, height)
         }
 
-        val tl = pickCorner(tlCandidates, 0, 0)
-        val tr = pickCorner(trCandidates, width - 1, 0)
-        val br = pickCorner(brCandidates, width - 1, height - 1)
-        val bl = pickCorner(blCandidates, 0, height - 1)
+        val topLine = fitLineY(topEdgePoints)
+        val bottomLine = fitLineY(bottomEdgePoints)
+        val leftLine = fitLineX(leftEdgePoints)
+        val rightLine = fitLineX(rightEdgePoints)
+
+        if (topLine == null || bottomLine == null || leftLine == null || rightLine == null) {
+            return fallbackContrastBoundingBox(luma, width, height)
+        }
+
+        val tl = intersectYAndX(topLine, leftLine)
+        val tr = intersectYAndX(topLine, rightLine)
+        val br = intersectYAndX(bottomLine, rightLine)
+        val bl = intersectYAndX(bottomLine, leftLine)
+
+        if (tl == null || tr == null || br == null || bl == null) {
+            return fallbackContrastBoundingBox(luma, width, height)
+        }
+
+        val normTL = NormalizedPoint(
+            (tl.first / (width - 1)).coerceIn(0f, 1f),
+            (tl.second / (height - 1)).coerceIn(0f, 1f)
+        )
+        val normTR = NormalizedPoint(
+            (tr.first / (width - 1)).coerceIn(0f, 1f),
+            (tr.second / (height - 1)).coerceIn(0f, 1f)
+        )
+        val normBR = NormalizedPoint(
+            (br.first / (width - 1)).coerceIn(0f, 1f),
+            (br.second / (height - 1)).coerceIn(0f, 1f)
+        )
+        val normBL = NormalizedPoint(
+            (bl.first / (width - 1)).coerceIn(0f, 1f),
+            (bl.second / (height - 1)).coerceIn(0f, 1f)
+        )
 
         val quad = QuadPoints(
-            topLeft = NormalizedPoint(
-                (tl.first.toFloat() / (width - 1)).coerceIn(0f, 1f),
-                (tl.second.toFloat() / (height - 1)).coerceIn(0f, 1f)
-            ),
-            topRight = NormalizedPoint(
-                (tr.first.toFloat() / (width - 1)).coerceIn(0f, 1f),
-                (tr.second.toFloat() / (height - 1)).coerceIn(0f, 1f)
-            ),
-            bottomRight = NormalizedPoint(
-                (br.first.toFloat() / (width - 1)).coerceIn(0f, 1f),
-                (br.second.toFloat() / (height - 1)).coerceIn(0f, 1f)
-            ),
-            bottomLeft = NormalizedPoint(
-                (bl.first.toFloat() / (width - 1)).coerceIn(0f, 1f),
-                (bl.second.toFloat() / (height - 1)).coerceIn(0f, 1f)
-            )
+            topLeft = normTL,
+            topRight = normTR,
+            bottomRight = normBR,
+            bottomLeft = normBL
         )
 
         val area = polygonArea(quad)
@@ -350,32 +314,79 @@ object DocumentEdgeDetector {
             return fallbackContrastBoundingBox(luma, width, height)
         }
 
-        val topWidth = distance(tl, tr)
-        val bottomWidth = distance(bl, br)
-        val leftHeight = distance(tl, bl)
-        val rightHeight = distance(tr, br)
+        val topW = distance(tl, tr)
+        val botW = distance(bl, br)
+        val leftH = distance(tl, bl)
+        val rightH = distance(tr, br)
 
-        val widthConsistency =
-            min(topWidth, bottomWidth) / max(1f, max(topWidth, bottomWidth))
-
-        val heightConsistency =
-            min(leftHeight, rightHeight) / max(1f, max(leftHeight, rightHeight))
-
-        val consistency = widthConsistency * heightConsistency
+        val wRatio = min(topW, botW) / max(1f, max(topW, botW))
+        val hRatio = min(leftH, rightH) / max(1f, max(leftH, rightH))
+        val consistency = wRatio * hRatio
 
         if (consistency < 0.35f) {
             return fallbackContrastBoundingBox(luma, width, height)
         }
 
-        val confidence = (
-                0.55f + consistency * 0.35f
-                ).coerceIn(0f, 0.90f)
+        val confidence = (0.60f + consistency * 0.35f).coerceIn(0f, 0.95f)
 
         return EdgeDetectionResult(
             quad = quad,
             confidence = confidence,
             isAutoDetected = true
         )
+    }
+
+    private fun fitLineY(points: List<Pair<Float, Float>>): Pair<Float, Float>? {
+        val n = points.size
+        if (n < 2) return null
+        val sumX = points.sumOf { it.first.toDouble() }
+        val sumY = points.sumOf { it.second.toDouble() }
+        val sumXY = points.sumOf { (it.first * it.second).toDouble() }
+        val sumX2 = points.sumOf { (it.first * it.first).toDouble() }
+        val denom = n * sumX2 - sumX * sumX
+        if (abs(denom) < 1e-5) return null
+        val m = ((n * sumXY - sumX * sumY) / denom).toFloat()
+        val c = ((sumY - m * sumX) / n).toFloat()
+        return m to c
+    }
+
+    private fun fitLineX(points: List<Pair<Float, Float>>): Pair<Float, Float>? {
+        val n = points.size
+        if (n < 2) return null
+        val sumY = points.sumOf { it.second.toDouble() }
+        val sumX = points.sumOf { it.first.toDouble() }
+        val sumXY = points.sumOf { (it.first * it.second).toDouble() }
+        val sumY2 = points.sumOf { (it.second * it.second).toDouble() }
+        val denom = n * sumY2 - sumY * sumY
+        if (abs(denom) < 1e-5) return null
+        val m = ((n * sumXY - sumY * sumX) / denom).toFloat()
+        val c = ((sumX - m * sumY) / n).toFloat()
+        return m to c
+    }
+
+    private fun intersectYAndX(
+        lineY: Pair<Float, Float>,
+        lineX: Pair<Float, Float>
+    ): Pair<Float, Float>? {
+        val my = lineY.first
+        val cy = lineY.second
+        val mx = lineX.first
+        val cx = lineX.second
+        val denom = 1f - my * mx
+        if (abs(denom) < 1e-5f) return null
+        val y = (cy + my * cx) / denom
+        val x = mx * y + cx
+        return x to y
+    }
+
+    private fun distance(
+        first: Pair<Float, Float>,
+        second: Pair<Float, Float>
+    ): Float {
+        val dx = first.first - second.first
+        val dy = first.second - second.second
+
+        return sqrt(dx * dx + dy * dy)
     }
 
     private fun fallbackContrastBoundingBox(
@@ -451,36 +462,6 @@ object DocumentEdgeDetector {
             confidence = 0.30f,
             isAutoDetected = false
         )
-    }
-
-    private fun pickCorner(
-        points: List<Pair<Int, Int>>,
-        targetX: Int,
-        targetY: Int
-    ): Pair<Int, Int> {
-
-        val sorted = points.sortedBy { (x, y) ->
-            val dx = x - targetX
-            val dy = y - targetY
-            dx * dx + dy * dy
-        }
-
-        val selected = sorted.take(min(5, sorted.size))
-
-        val averageX = selected.sumOf { it.first } / selected.size
-        val averageY = selected.sumOf { it.second } / selected.size
-
-        return averageX to averageY
-    }
-
-    private fun distance(
-        first: Pair<Int, Int>,
-        second: Pair<Int, Int>
-    ): Float {
-        val dx = (first.first - second.first).toFloat()
-        val dy = (first.second - second.second).toFloat()
-
-        return sqrt(dx * dx + dy * dy)
     }
 
     private fun polygonArea(quad: QuadPoints): Float {

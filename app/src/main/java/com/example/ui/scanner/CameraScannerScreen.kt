@@ -1,6 +1,7 @@
 package com.example.ui.scanner
 
 import android.Manifest
+import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -9,6 +10,7 @@ import android.util.Size
 import android.view.MotionEvent
 import android.view.ScaleGestureDetector
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.camera.core.Camera
@@ -22,10 +24,6 @@ import androidx.camera.core.resolutionselector.ResolutionSelector
 import androidx.camera.core.resolutionselector.ResolutionStrategy
 import androidx.camera.lifecycle.ProcessCameraProvider
 import androidx.camera.view.PreviewView
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -55,6 +53,7 @@ import androidx.compose.material.icons.rounded.BatterySaver
 import androidx.compose.material.icons.rounded.CameraAlt
 import androidx.compose.material.icons.rounded.Cameraswitch
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.DocumentScanner
 import androidx.compose.material.icons.rounded.FlashOff
 import androidx.compose.material.icons.rounded.FlashOn
 import androidx.compose.material.icons.rounded.GridOff
@@ -80,8 +79,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -89,9 +91,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ui.theme.TealAccentBright
+import com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions
+import com.google.mlkit.vision.documentscanner.GmsDocumentScanning
+import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
 import kotlinx.coroutines.delay
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -151,6 +158,40 @@ fun CameraScannerScreen(
         if (uris.isNotEmpty()) {
             viewModel.importGalleryUris(uris, onImported = onOpenSessionReview)
         }
+    }
+
+    val mlKitScannerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartIntentSenderForResult()
+    ) { activityResult ->
+        if (activityResult.resultCode == Activity.RESULT_OK) {
+            val result = GmsDocumentScanningResult.fromActivityResultIntent(activityResult.data)
+            val uris = result?.pages?.mapNotNull { it.imageUri } ?: emptyList()
+            if (uris.isNotEmpty()) {
+                viewModel.importGalleryUris(uris, onImported = onOpenSessionReview)
+            }
+        }
+    }
+
+    fun launchMlKitDocumentScanner() {
+        val options = GmsDocumentScannerOptions.Builder()
+            .setGalleryImportAllowed(true)
+            .setResultFormats(
+                GmsDocumentScannerOptions.RESULT_FORMAT_JPEG,
+                GmsDocumentScannerOptions.RESULT_FORMAT_PDF
+            )
+            .setScannerMode(GmsDocumentScannerOptions.SCANNER_MODE_FULL)
+            .build()
+        val scanner = GmsDocumentScanning.getClient(options)
+        val activity = context as? Activity ?: return
+        scanner.getStartScanIntent(activity)
+            .addOnSuccessListener { intentSender ->
+                mlKitScannerLauncher.launch(
+                    IntentSenderRequest.Builder(intentSender).build()
+                )
+            }
+            .addOnFailureListener { e ->
+                viewModel.setError(e.localizedMessage ?: "ML Kit Document Scanner unavailable")
+            }
     }
 
     LaunchedEffect(Unit) {
@@ -380,8 +421,6 @@ fun CameraScannerScreen(
 
                     val analysis = analysisBuilder.build()
 
-                    // ViewModel owns ImageProxy lifecycle and closes each frame
-                    // after ML Kit completes (or immediately when a frame is skipped).
                     analysis.setAnalyzer(analysisExecutor) { imageProxy ->
                         viewModel.analyzeFrame(imageProxy) {
                             ContextCompat.getMainExecutor(context).execute {
@@ -444,7 +483,7 @@ fun CameraScannerScreen(
             modifier = Modifier.fillMaxSize()
         )
 
-        // Overlay: Grid + Focus Ring (Edge lines hidden for clean auto-detect UI)
+        // Overlay: Quadrilateral Document Quad + Grid + Focus Ring
         Canvas(modifier = Modifier.fillMaxSize()) {
             if (gridEnabled) {
                 val thirdW = size.width / 3f
@@ -454,6 +493,30 @@ fun CameraScannerScreen(
                 drawLine(gridColor, Offset(thirdW * 2f, 0f), Offset(thirdW * 2f, size.height), strokeWidth = 1.5f)
                 drawLine(gridColor, Offset(0f, thirdH), Offset(size.width, thirdH), strokeWidth = 1.5f)
                 drawLine(gridColor, Offset(0f, thirdH * 2f), Offset(size.width, thirdH * 2f), strokeWidth = 1.5f)
+            }
+
+            state.detectedQuad?.let { quad ->
+                val tl = Offset(quad.topLeft.x * size.width, quad.topLeft.y * size.height)
+                val tr = Offset(quad.topRight.x * size.width, quad.topRight.y * size.height)
+                val br = Offset(quad.bottomRight.x * size.width, quad.bottomRight.y * size.height)
+                val bl = Offset(quad.bottomLeft.x * size.width, quad.bottomLeft.y * size.height)
+
+                val path = Path().apply {
+                    moveTo(tl.x, tl.y)
+                    lineTo(tr.x, tr.y)
+                    lineTo(br.x, br.y)
+                    lineTo(bl.x, bl.y)
+                    close()
+                }
+
+                val quadColor = if (state.stableFrameCount >= 2) Color(0xFF10B981) else TealAccentBright
+                drawPath(path = path, color = quadColor.copy(alpha = 0.20f))
+                drawPath(path = path, color = quadColor, style = Stroke(width = 5f))
+
+                listOf(tl, tr, br, bl).forEach { pt ->
+                    drawCircle(color = quadColor, radius = 14f, center = pt)
+                    drawCircle(color = Color.White, radius = 8f, center = pt)
+                }
             }
 
             focusTapOffset?.let { center ->
@@ -497,6 +560,16 @@ fun CameraScannerScreen(
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    IconButton(
+                        onClick = { launchMlKitDocumentScanner() },
+                        modifier = Modifier.testTag("camera_mlkit_scanner_button")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.DocumentScanner,
+                            contentDescription = "Open Google ML Kit Document Scanner",
+                            tint = TealAccentBright
+                        )
+                    }
                     IconButton(
                         onClick = {
                             if (hasFlashUnit) viewModel.toggleTorch()
