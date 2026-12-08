@@ -30,7 +30,7 @@ Get the latest updated, ready-to-install Android APK directly from GitHub:
 
 | Build Type | Download Link | File Size | Highlights |
 | :--- | :--- | :--- | :--- |
-| **🚀 ScanMate v1.1 Latest Release** | [**Download ScanMate.apk** 📥](https://github.com/omsoni21/scanmate/raw/main/app/build/outputs/apk/debug/app-debug.apk) | ~73 MB | Includes Smart 4-Corner Auto Edge Detection, Background Elimination & Perspective Un-warping |
+| **🚀 ScanMate v1.1 Latest Release** | [**Download ScanMate.apk** 📥](https://github.com/omsoni21/scanmate/raw/main/app/build/outputs/apk/debug/app-debug.apk) | ~47 MB | Optimized Build with OpenCV Edge Detection, ML Kit Text Recognition & ProGuard R8 Shrinking |
 
 > 💡 **Installation Tip:** Tap the download link above on your Android phone. Once downloaded, open the file and tap *"Install"* (enable *"Install from Unknown Sources"* if prompted by your browser).
 
