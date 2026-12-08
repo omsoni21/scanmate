@@ -30,7 +30,7 @@ Get the latest updated, ready-to-install Android APK directly from GitHub:
 
 | Build Type | Download Link | File Size | Highlights |
 | :--- | :--- | :--- | :--- |
-| **🚀 ScanMate v1.1 Latest Release** | [**Download ScanMate.apk** 📥](https://github.com/omsoni21/scanmate/raw/main/app/build/outputs/apk/debug/app-debug.apk) | ~47 MB | Optimized Build with OpenCV Edge Detection, ML Kit Text Recognition & ProGuard R8 Shrinking |
+| **🚀 ScanMate v1.1 Latest Release** | [**Download ScanMate.apk** 📥](https://github.com/omsoni21/scanmate/raw/main/app/build/outputs/apk/debug/app-debug.apk) | ~29 MB | Lightweight Build with Pure Kotlin Edge Detection, ML Kit Text Recognition & ProGuard R8 Shrinking |
 
 > 💡 **Installation Tip:** Tap the download link above on your Android phone. Once downloaded, open the file and tap *"Install"* (enable *"Install from Unknown Sources"* if prompted by your browser).
 
@@ -89,7 +89,7 @@ Get the latest updated, ready-to-install Android APK directly from GitHub:
 - **Architecture:** MVVM + Repository Pattern + Clean Architecture
 - **UI Framework:** Jetpack Compose, Material 3, Navigation Compose
 - **Camera API:** AndroidX CameraX (Preview, ImageCapture, ImageAnalysis)
-- **Computer Vision & OCR:** OpenCV Canny & Contour Polygon Analysis + Google ML Kit Text Recognition (Latin)
+- **Computer Vision & OCR:** Pure Kotlin Sobel & Luminance Region Analysis + Google ML Kit Text Recognition (Latin)
 - **PDF Engines:** Native `android.graphics.pdf.PdfDocument` & Apache `PDFBox-Android`
 - **Database & Storage:** Room Database + DataStore Preferences + Android Internal Storage
 - **Dependency Injection:** Hilt (Dagger)

@@ -1,8 +1,6 @@
 # ProGuard rules for ScanMate
 
-# Keep OpenCV classes and native methods
--keep class org.opencv.** { *; }
--dontwarn org.opencv.**
+# Keep native methods
 -keepclassmembers class * {
     native <methods>;
 }

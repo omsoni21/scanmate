@@ -96,9 +96,6 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.ui.theme.TealAccentBright
-import com.google.mlkit.vision.documentscanner.GmsDocumentScannerOptions
-import com.google.mlkit.vision.documentscanner.GmsDocumentScanning
-import com.google.mlkit.vision.documentscanner.GmsDocumentScanningResult
 import kotlinx.coroutines.delay
 import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
@@ -158,40 +155,6 @@ fun CameraScannerScreen(
         if (uris.isNotEmpty()) {
             viewModel.importGalleryUris(uris, onImported = onOpenSessionReview)
         }
-    }
-
-    val mlKitScannerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.StartIntentSenderForResult()
-    ) { activityResult ->
-        if (activityResult.resultCode == Activity.RESULT_OK) {
-            val result = GmsDocumentScanningResult.fromActivityResultIntent(activityResult.data)
-            val uris = result?.pages?.mapNotNull { it.imageUri } ?: emptyList()
-            if (uris.isNotEmpty()) {
-                viewModel.importGalleryUris(uris, onImported = onOpenSessionReview)
-            }
-        }
-    }
-
-    fun launchMlKitDocumentScanner() {
-        val options = GmsDocumentScannerOptions.Builder()
-            .setGalleryImportAllowed(true)
-            .setResultFormats(
-                GmsDocumentScannerOptions.RESULT_FORMAT_JPEG,
-                GmsDocumentScannerOptions.RESULT_FORMAT_PDF
-            )
-            .setScannerMode(GmsDocumentScannerOptions.SCANNER_MODE_FULL)
-            .build()
-        val scanner = GmsDocumentScanning.getClient(options)
-        val activity = context as? Activity ?: return
-        scanner.getStartScanIntent(activity)
-            .addOnSuccessListener { intentSender ->
-                mlKitScannerLauncher.launch(
-                    IntentSenderRequest.Builder(intentSender).build()
-                )
-            }
-            .addOnFailureListener { e ->
-                viewModel.setError(e.localizedMessage ?: "ML Kit Document Scanner unavailable")
-            }
     }
 
     LaunchedEffect(Unit) {
@@ -560,16 +523,6 @@ fun CameraScannerScreen(
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    IconButton(
-                        onClick = { launchMlKitDocumentScanner() },
-                        modifier = Modifier.testTag("camera_mlkit_scanner_button")
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.DocumentScanner,
-                            contentDescription = "Open Google ML Kit Document Scanner",
-                            tint = TealAccentBright
-                        )
-                    }
                     IconButton(
                         onClick = {
                             if (hasFlashUnit) viewModel.toggleTorch()
