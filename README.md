@@ -10,8 +10,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/omsoni21/scanmate/releases/latest/download/app-release.apk">
-    <img src="https://img.shields.io/badge/Download_APK-v1.0_Release-2ea44f?style=for-the-badge&logo=android&logoColor=white" alt="Download APK" />
+  <a href="https://github.com/omsoni21/scanmate/raw/main/app/build/outputs/apk/debug/app-debug.apk">
+    <img src="https://img.shields.io/badge/Download_Latest_APK-v1.0_Release-2ea44f?style=for-the-badge&logo=android&logoColor=white" alt="Download APK" />
   </a>
 </p>
 
@@ -31,8 +31,7 @@ Get the latest ready-to-install Android APK directly:
 
 | Build Type | Download Link | File Size | Description |
 | :--- | :--- | :--- | :--- |
-| **🚀 Direct Download (Debug APK)** | [**Download ScanMate-debug.apk** 📥](https://github.com/omsoni21/scanmate/raw/main/app/build/outputs/apk/debug/app-debug.apk) | ~75 MB | Direct ready-to-install Android APK with full offline ML Kit |
-| **📦 GitHub Release APK** | [**Download app-release.apk** 📥](https://github.com/omsoni21/scanmate/releases/latest/download/app-release.apk) | ~67 MB | Production release build |
+| **🚀 Latest Release APK** | [**Download ScanMate.apk** 📥](https://github.com/omsoni21/scanmate/raw/main/app/build/outputs/apk/debug/app-debug.apk) | ~73 MB | Direct ready-to-install Android APK with Google ML Kit Document Scanner & 4-corner auto detection |
 
 > 💡 **Tip:** After downloading on your Android device, enable *"Install from Unknown Sources"* if prompted.
 
